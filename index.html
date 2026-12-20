@@ -1,0 +1,595 @@
+<!doctype html>
+<!-- orcache — таблица цен моделей OpenRouter: по эндпоинтам и с учётом кэша.
+     Данные: data.js (собирается fetch.py → build_data.py). Документация: docs.md -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenRouter Price Explorer</title>
+<style>
+  :root { color-scheme: dark; --controls-h: 67px; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: #0d1117; color: #e6edf3;
+    font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+    font-size: 14px; line-height: 1.45;
+  }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 30px; line-height: 1.15; margin: 8px 0 10px; color: #f0f6fc; letter-spacing: -.3px; }
+  h1 .accent { color: #58a6ff; }
+  .sub { color: #9aa7b4; margin: 0 0 18px; }
+  .sub b { color: #e6edf3; }
+  .scen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 0 0 16px; }
+  .scen > div { border: 1px solid #30363d; border-radius: 10px; padding: 10px 12px; background: #161b22; font-size: 13px; }
+  .scen b { display: block; color: #f0f6fc; margin-bottom: 4px; font-size: 13px; }
+  .scen span { color: #9aa7b4; }
+  .scen code { font-family: ui-monospace, "DejaVu Sans Mono", monospace; font-size: 12px; color: #79c0ff; background: #0d1117; padding: 0 4px; border-radius: 4px; }
+  @media (max-width: 900px) { .scen { grid-template-columns: 1fr; } }
+  .controls {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px;
+    padding: 12px 14px; border: 1px solid #30363d; border-radius: 10px; background: #161b22;
+    position: sticky; top: 0; z-index: 5;
+  }
+  .controls input[type=text] {
+    background: #0d1117; border: 1px solid #30363d; border-radius: 6px; color: #e6edf3;
+    padding: 6px 10px; width: 320px; max-width: 100%; font: inherit; outline: none;
+  }
+  .controls input[type=text]:focus { border-color: #58a6ff; }
+  .ctl { display: flex; flex-direction: column; gap: 4px; }
+  .ctl-label { font-size: 12px; color: #8b949e; }
+  .ctl-label b { color: #58a6ff; font-weight: 600; }
+  #splitpct { color: #58a6ff; font-weight: 600; }
+  .ctl-row { display: inline-flex; align-items: center; gap: 10px; }
+  .controls input[type=range] { width: 160px; accent-color: #58a6ff; }
+  #cacheval { color: #58a6ff; min-width: 44px; display: inline-block; text-align: right; font-variant-numeric: tabular-nums; }
+  .count { margin-left: auto; color: #8b949e; font-size: 13px; cursor: help; text-decoration: underline dotted #4d5866; text-underline-offset: 3px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 14px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #21262d; vertical-align: top; }
+  thead th {
+    position: sticky; top: var(--controls-h); background: #0d1117; z-index: 3;
+    font-size: 12px; font-weight: 600; color: #8b949e; white-space: nowrap;
+    border-bottom: 1px solid #30363d; cursor: pointer; user-select: none;
+  }
+  thead th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  thead th.sorted { color: #58a6ff; }
+  .ctxbtn {
+    margin-left: 4px; background: none; border: 1px solid transparent; border-radius: 4px;
+    color: #8b949e; font: inherit; font-size: 11px; padding: 0 3px; cursor: pointer; line-height: 1.2;
+  }
+  .ctxbtn:hover { color: #58a6ff; border-color: #30363d; }
+  .ctxbtn.on { color: #58a6ff; border-color: #1f6feb; background: #11213a; }
+  .ctxmenu {
+    display: none; position: absolute; top: calc(100% + 6px); right: 0; z-index: 30;
+    background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 6px;
+    min-width: 170px; font-weight: 400; text-align: left; color: #c9d1d9;
+    box-shadow: 0 10px 28px rgba(0,0,0,.6); cursor: default;
+    max-height: 320px; overflow-y: auto;
+    scrollbar-width: thin; scrollbar-color: #3d444d transparent;
+  }
+  .ctxmenu::-webkit-scrollbar { width: 8px; }
+  .ctxmenu::-webkit-scrollbar-track { background: transparent; }
+  .ctxmenu::-webkit-scrollbar-thumb { background: #3d444d; border-radius: 4px; }
+  .ctxmenu::-webkit-scrollbar-thumb:hover { background: #4d5866; }
+  .ctxmenu.open { display: block; }
+  .ctxmenu .mi { display: block; padding: 6px 10px; border-radius: 6px; cursor: pointer; white-space: nowrap; font-size: 12.5px; }
+  .ctxmenu .mi:hover { background: #21262d; }
+  .ctxmenu .mi.sel { color: #58a6ff; font-weight: 600; }
+  .ctxmenu .mi .chk { display: inline-block; width: 14px; color: #58a6ff; }
+  .ctxmenu .sep { height: 1px; margin: 4px 6px; background: #21262d; }
+  th .arr { font-size: 10px; opacity: .7; }
+  th[data-tip] { text-decoration: underline dotted #4d5866; text-underline-offset: 3px; }
+  #tip {
+    position: fixed; z-index: 100; pointer-events: none; display: none;
+    max-width: 300px; padding: 8px 10px; border-radius: 8px;
+    background: #1c2128; border: 1px solid #444c56; color: #e6edf3;
+    font-size: 12.5px; line-height: 1.4; font-weight: 400; white-space: pre-line;
+    box-shadow: 0 6px 20px rgba(0,0,0,.55);
+  }
+  tbody tr.m:not(.open):hover { background: #161b22; }
+  tr.m { cursor: pointer; }
+  tr.m.open { background: #161b22; }
+  td.name { max-width: 330px; }
+  td.name .nm { color: #f0f6fc; font-weight: 600; }
+  td.name .id { color: #6e7b8a; font-family: ui-monospace, "DejaVu Sans Mono", monospace; font-size: 11.5px; }
+  td.num { color: #c9d1d9; }
+  td.eff { font-weight: 700; color: #56d364; }
+  td.eff.mid { color: #e3b341; }
+  td.eff.hi { color: #ff7b72; }
+
+  td.ep { font-family: ui-monospace, "DejaVu Sans Mono", monospace; font-size: 11.5px; color: #9aa7b4; max-width: 190px; overflow-wrap: anywhere; }
+  td.ep .epname { overflow-wrap: anywhere; }
+  td.ep .epbadges { margin-top: 3px; }
+  td.ep .epbadges .badge:first-child { margin-left: 0; }
+  .mod { font-size: 11px; color: #6e7b8a; }
+  tr.det td { background: #0f141a; padding: 0 8px 12px; }
+  .det table { margin-top: 0; }
+  .det th { position: static; top: auto; background: #0f141a; border-bottom: 1px solid #30363d; padding: 4px 8px; }
+  .det td { border-bottom: 1px solid #1c2228; padding: 4px 8px; font-size: 12.5px; color: #c9d1d9; }
+  .det .effbest { color: #56d364; font-weight: 700; }
+  .badge { display: inline-block; margin-left: 4px; padding: 0 4px; border-radius: 4px; font-size: 10.5px; line-height: 1.5; vertical-align: middle; white-space: nowrap; cursor: help; }
+  .badge.up { color: #56d364; border: 1px solid #1f6f3a; background: #0f2a1a; }
+  .badge.q { color: #79c0ff; border: 1px solid #1f3a5f; background: #0f1f33; font-family: ui-monospace, "DejaVu Sans Mono", monospace; }
+  .badge.x { color: #e3b341; border: 1px solid #6b5315; background: #2a2110; font-family: ui-monospace, "DejaVu Sans Mono", monospace; }
+  /* правые колонки — «про эндпоинты»: лёгкая подложка */
+  #t > thead > tr > th:nth-child(n+8),
+  #t > tbody > tr.m > td:nth-child(n+8) { background: #101b25; }
+  #t > thead > tr > th:nth-child(8),
+  #t > tbody > tr.m > td:nth-child(8) { border-left: 1px solid #1f2a35; }
+  #t > tbody > tr.m:hover > td:nth-child(n+8) { background: #16242f; }
+  #t > tbody > tr.m.open > td:nth-child(n+8) { background: #16242f; }
+  #t > thead > tr > th:nth-child(n+8) { color: #8fa3b8; }
+  /* колонка «Итог» — ключевой результат: третья группа */
+  #t > thead > tr > th:nth-child(7),
+  #t > tbody > tr.m > td:nth-child(7) { background: #12161c; border-left: 1px solid #1f2a35; }
+  #t > tbody > tr.m:hover > td:nth-child(7) { background: #1a2028; }
+  #t > tbody > tr.m.open > td:nth-child(7) { background: #1a2028; }
+  #t > thead > tr > th:nth-child(7) { color: #c9d1d9; }
+  .note { margin-top: 18px; color: #6e7b8a; font-size: 12.5px; }
+  .note b { color: #9aa7b4; }
+  @media (max-width: 900px) {
+    .controls { position: static; flex-direction: column; align-items: stretch; }
+    .count { margin-left: 0; text-align: left; }
+    thead th { top: 0; }
+  }
+  @media (max-width: 780px) { .hide-sm { display: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>OpenRouter Price <span class="accent">Explorer</span></h1>
+  <p class="sub">
+    В карточке модели указана цена одного «дефолтного» эндпоинта, а на деле одну модель продают десятки провайдеров по разной цене.
+    И если большую часть контекста ты уже гонял раньше, платишь ты в основном за <b>чтение из кэша</b> (а свежие токены иногда ещё и за <b>запись в кэш</b>) — это может быть от 2% до 125% от цены входа.
+    Здесь для каждой модели считается <b>итог с учётом доли кэша</b> и <b>самый дешёвый подходящий эндпоинт</b>.
+  </p>
+
+  <div class="scen">
+    <div><b>1 · Эндпоинт закреплён</b><span>Ты сам указываешь, через какого провайдера идти: <code>provider: { only: ["fireworks/spot/flex"] }</code> или полное имя эндпоинта в <code>order</code>. Цена известна заранее — это цена выбранного эндпоинта.</span></div>
+    <div><b>2 · Подешевле</b><span>Просишь роутер брать самый дешёвый вариант: <code>sort: "price"</code> или суффикс <code>:floor</code> в имени модели. Он идёт в дешёвые эндпоинты, а если выбранный упадёт — переключится на следующий. Цена близка к цене дешёвого эндпоинта, но не гарантирована.</span></div>
+    <div><b>3 · По умолчанию</b><span>Ничего не указано — точной цены нет. OpenRouter сам выбирает эндпоинт на лету: сравнивает эффективную цену (с учётом реального попадания в кэш), скорость, надёжность и лимиты запросов. Поэтому фактическая цена может быть выше минимума из таблицы.</span></div>
+  </div>
+
+  <div class="controls">
+    <input type="text" id="q" placeholder="поиск: название или id…" autocomplete="off">
+    <label class="ctl">
+      <span class="ctl-label">доля из кэша</span>
+      <span class="ctl-row"><input type="range" id="cache" min="0" max="99" value="50" step="1"><span id="cacheval">50%</span></span>
+    </label>
+    <label class="ctl">
+      <span class="ctl-label">вход / выход из 1M · <span id="splitval">500K / 500K</span></span>
+      <span class="ctl-row"><input type="range" id="split" min="0" max="1000000" value="500000" step="10000"><span id="splitpct">50% / 50%</span></span>
+    </label>
+    <span class="count" id="count" data-tip="В каталоге OpenRouter есть служебные варианты (:free, :batch, :tee) и алиасы (~…) — это дубли одной модели, они не считаются. Показаны только модели с ценой за токены; бесплатные, аудио, утилиты и авто-роутеры без цены за токены скрыты."></span>
+  </div>
+
+  <table id="t">
+    <thead>
+      <tr>
+        <th data-k="name">Модель</th>
+        <th data-k="ctx" class="num" data-tip="Максимальный контекст среди всех эндпоинтов модели. Кнопка ▾ — фильтр: можно выбрать несколько размеров контекста (список — из тех, что реально есть в данных).">Контекст<button id="ctxbtn" class="ctxbtn" type="button" aria-label="Фильтр по контексту">▾</button><span id="ctxmenu" class="ctxmenu"></span></th>
+        <th data-k="p" class="num" data-tip="Сколько стоит 1M новых (не из кэша) входных токенов у лучшего эндпоинта этой модели. Цена записи в кэш — в подтаблице.">Вход $/1M</th>
+        <th data-k="cr" class="num" data-tip="Сколько стоит 1M входных токенов, прочитанных из кэша (у того же лучшего эндпоинта). Если у эндпоинта цены чтения из кэша нет — прочерк; в расчёте тогда используется цена входа.">Кэш $/1M</th>
+        <th data-k="out" class="num" data-tip="Сколько стоит 1M выходных токенов (ответа модели) у лучшего эндпоинта.">Выход $/1M</th>
+        <th data-k="cat" class="num hide-sm" data-tip="Цена входа из карточки модели в каталоге OpenRouter. Это цена одного «дефолтного» эндпоинта, а не самая дешёвая.">В каталоге, вход $/1M</th>
+        <th data-k="eff" class="num sorted" data-tip="Сколько стоят 1M токенов (вход + выход) у самого дешёвого эндпоинта: эффективный вход · Nвх + выход · Nвых, где Nвх / Nвых — с ползунка «вход / выход». Цены сравниваются за 1M токенов независимо от размера контекста модели.">Итог за 1M токенов, $ <span class="arr">▲</span></th>
+        <th data-k="ep" data-tip="Через кого (какой провайдер / эндпоинт) эта модель выходит дешевле всего при текущих настройках ползунков. Его цена — цифра в колонке «Итог за 1M токенов».">Лучший эндпоинт</th>
+        <th data-k="np" class="num" data-tip="Сколько всего эндпоинтов у модели: разные провайдеры, квантизации и тарифные тиры.">Эндп.</th>
+      </tr>
+    </thead>
+    <tbody id="tb"></tbody>
+  </table>
+
+  <div id="tip"></div>
+
+  <div class="note">
+    <b>Как считается.</b> Для каждого эндпоинта берутся цены с учётом overrides (по длине промпта и текущему времени UTC).
+    При доле кэша c: свежие токены стоят обычную цену входа, а если c &gt; 0 и у эндпоинта есть цена записи в кэш — цену записи; прочитанные из кэша — цену чтения. Если цены чтения кэша нет — считаем без скидки.
+    «Итог за 1M токенов» = эффективная цена входа · Nвх + выход · Nвых, где Nвх — входные токены из ползунка «вход / выход» (Nвых = 1M − Nвх).
+    Считается для каждого эндпоинта отдельно, берётся минимум по всем эндпоинтам модели: цены сравниваются за 1M токенов, даже если контекст модели меньше.
+    Варианты :batch, :tee, :free и алиасы ~... не показываются: в API у них нет отдельного списка эндпоинтов. «В каталоге» — базовая цена входа из карточки модели (не минимум).
+    Цвет «Итога»: зелёный ≤ $0.05, жёлтый ≤ $0.5, красный — дороже. Данные: OpenRouter API, <span id="built"></span>. Клик по строке — все эндпоинты модели.
+  </div>
+</div>
+
+<script src="data.js"></script>
+<script>
+(function(){
+  const fmtMoney = v => {
+    if (v === null || v === undefined) return '—';
+    if (v === 0) return '0';
+    if (v < 0.0001) return String(Number(v.toPrecision(3)));
+    if (v < 0.01) return v.toFixed(4);
+    if (v < 1) return v.toFixed(3);
+    return v.toFixed(2);
+  };
+  const fmtCtx = n => {
+    if (!n) return '—';
+    return (+n).toLocaleString('ru-RU');   // точные числа: 1 048 576 / 262 144 / 8 192
+  };
+  const fmtPct = v => (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, '') + '%';
+  const QUANT_BITS = { fp32: '32 бита', fp16: '16 бит', bf16: '16 бит', fp8: '8 бит', mxfp8: '8 бит', fp4: '4 бита', mxfp4: '4 бита', nvfp4: '4 бита', int4: '4 бита' };
+  const EXTRA_FIELDS = [
+    ['request', 'запрос', 'за запрос'],
+    ['web_search', 'веб-поиск', 'за поиск'],
+    ['image', 'вход: изображения', '/ 1M токенов'],
+    ['audio', 'вход: аудио', '/ 1M токенов'],
+    ['input_audio_cache', 'вход: аудио из кэша', '/ 1M токенов'],
+    ['image_output', 'выход: изображения', '/ 1M токенов'],
+    ['audio_output', 'выход: аудио', '/ 1M токенов'],
+    ['internal_reasoning', 'reasoning-токены', '/ 1M токенов'],
+  ];
+  document.getElementById('built').textContent = MD.built || '';
+
+  let cache = 0.50, sortKey = 'eff', sortDir = 1, q = '', ctxFilter = new Set();
+  const TOTAL = 1000000;      // запрос считаем на 1M токенов (вход + выход)
+  let splitIn = 500000;       // сколько из 1M — входные токены (остальное — выход)
+  let nowUtc = null;          // текущее время UTC для time-based overrides
+  const rows = [];
+  const openIds = new Set();   // раскрытые строки переживают пересчёт ползунками/поиском
+  const fmtTok = n => n >= 1e6 ? (n/1e6) + 'M' : (n === 0 ? '0' : Math.round(n/1000) + 'K');
+  function splitLabel(){
+    const pct = Math.round(splitIn / 10000);
+    document.getElementById('splitpct').textContent = pct + '% / ' + (100 - pct) + '%';
+    document.getElementById('splitval').textContent = fmtTok(splitIn) + ' / ' + fmtTok(TOTAL - splitIn);
+  }
+
+  function refreshNowUtc(){
+    const d = new Date();
+    const days = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+    nowUtc = { minutes: d.getUTCHours() * 100 + d.getUTCMinutes(), day: days[d.getUTCDay()] };
+  }
+  function timeWindowMatches(start, end){
+    if (start == null && end == null) return true;
+    const now = nowUtc.minutes;
+    if (start != null && end != null) {
+      if (start === end) return true;
+      if (start < end) return now >= start && now < end;
+      return now >= start || now < end;
+    }
+    if (start != null) return now >= start;
+    return now < end;
+  }
+  function overrideMatches(o, promptTokens){
+    if (o.min_prompt_tokens != null && promptTokens < o.min_prompt_tokens) return false;
+    if (o.utc_days && o.utc_days.length && !o.utc_days.includes(nowUtc.day)) return false;
+    return timeWindowMatches(o.utc_start, o.utc_end);
+  }
+  // Возвращает цены эндпоинта с учётом подходящего override (длина промпта + UTC-время).
+  function resolvePricing(e, promptTokens){
+    let p = e[2], cr = e[3], out = e[4], cw = e[7];
+    const ov = e[10] || [];
+    let picked = null, pickedMin = -1;
+    for (const o of ov) {
+      if (!overrideMatches(o, promptTokens)) continue;
+      const m = (o.min_prompt_tokens != null) ? o.min_prompt_tokens : 0;
+      if (!picked || m >= pickedMin) { picked = o; pickedMin = m; }
+    }
+    if (picked) {
+      if (picked.prompt != null) p = picked.prompt;
+      if (picked.input_cache_read != null) cr = picked.input_cache_read;
+      if (picked.completion != null) out = picked.completion;
+      if (picked.input_cache_write != null) cw = picked.input_cache_write;
+    }
+    return {p, cr: (cr == null ? p : cr), crRaw: cr, out, cw};
+  }
+  function inputCost(p, cr, cw){
+    // При включённом кэше (cache > 0) свежие токены считаем записываемыми в кэш,
+    // если у эндпоинта есть цена input_cache_write; иначе — по обычной цене входа.
+    const fresh = (cache > 0 && cw != null) ? cw : p;
+    return (1 - cache) * fresh + cache * cr;
+  }
+  // стоимость запроса на 1M токенов: эффективный вход × Nвх + выход × Nвых (цены — за 1M токенов)
+  function mixCost(p, cr, out, cw){
+    return inputCost(p, cr, cw) * (splitIn / 1000000) + out * ((TOTAL - splitIn) / 1000000);
+  }
+  function calc(m){
+    if (!m.eps.length) return null;
+    let best = null, maxctx = 0, minout = Infinity, minp = Infinity;
+    for (const e of m.eps) {
+      const [tag, prov, rawP, rawCr, rawOut, ctx, imp] = e;
+      if (rawP == null || rawOut == null || rawOut === 0) continue;
+      const pr = resolvePricing(e, splitIn);
+      if (pr.p == null || pr.out == null) continue;
+      const eff = mixCost(pr.p, pr.cr, pr.out, pr.cw);
+      const item = {eff, p: pr.p, cr: pr.cr, crRaw: pr.crRaw, cw: pr.cw, out: pr.out, tag, ctx, imp, up5: e[11], up30: e[12], up1d: e[13], quant: e[14], extra: e[15]};
+      if (!best || eff < best.eff) best = item;
+      if (ctx > maxctx) maxctx = ctx;
+      if (rawOut < minout) minout = rawOut;
+      if (rawP < minp) minp = rawP;
+    }
+    if (!best) return null;
+    return {m, best, ctx: maxctx, minout, minp, np: m.eps.length, cat: (m.cat && m.cat[0] !== null && m.cat[0] !== undefined) ? m.cat[0] : null};
+  }
+
+  // Не показываем служебные варианты моделей (`:batch`, `:tee`, `:free`) и алиасы `~...`:
+  // у них в API нет собственного списка эндпоинтов, и цены варианта отличаются от базовой модели.
+  function isVariantModel(m){
+    return m.id.startsWith('~') || m.id.includes(':');
+  }
+  // Не показываем «бесплатные» модели:
+  //  - :free в id;
+  //  - нулевая цена в каталоге (prompt=0 и completion=0).
+  // Отсутствующая цена (null/undefined) бесплатной не считается.
+  function isFreeModel(m){
+    const isZero = v => v !== null && v !== undefined && +v === 0;
+    if (/:free\s*$/i.test(m.id)) return true;
+    if (m.cat && isZero(m.cat[0]) && isZero(m.cat[2])) return true;
+    return false;
+  }
+  function build(){
+    rows.length = 0;
+    refreshNowUtc();
+    const ctxCounts = new Map();   // какие контексты вообще есть и сколько моделей у каждого
+    for (const m of MD.models) {
+      if (isVariantModel(m)) continue;
+      if (isFreeModel(m)) continue;
+      if (q && !(m.name + ' ' + m.id).toLowerCase().includes(q)) continue;
+      const r = calc(m);
+      if (!r) continue;
+      r.open = openIds.has(r.m.id);
+      const c = r.ctx || 0;
+      ctxCounts.set(c, (ctxCounts.get(c) || 0) + 1);
+      if (ctxFilter.size > 0 && !ctxFilter.has(c)) continue;
+      rows.push(r);
+    }
+    fillCtxMenu(ctxCounts);
+    sortRows();
+    render();
+  }
+
+  // Меню фильтра в заголовке «Контекст»: только те значения, что реально есть в данных.
+  function fillCtxMenu(counts){
+    const menu = document.getElementById('ctxmenu');
+    const st = menu.scrollTop;
+    const vals = [...counts.keys()].sort((a, b) => b - a);
+    const allSel = ctxFilter.size === 0;
+    let h = '<span class="mi' + (allSel ? ' sel' : '') + '" data-v="-1"><span class="chk">' + (allSel ? '✓' : '') + '</span>все контексты</span><div class="sep"></div>';
+    for (const v of vals) {
+      const sel = ctxFilter.has(v);
+      h += '<span class="mi' + (sel ? ' sel' : '') + '" data-v="' + v + '"><span class="chk">' + (sel ? '✓' : '') + '</span>' +
+           fmtCtx(v) + ' · ' + counts.get(v) + '</span>';
+    }
+    menu.innerHTML = h;
+    menu.scrollTop = st;
+  }
+
+  function val(r, k){
+    switch(k){
+      case 'name': return r.m.name.toLowerCase();
+      case 'ctx': return r.ctx || 0;
+      case 'p': return r.best.p;
+      case 'cr': return r.best.crRaw == null ? Infinity : r.best.cr;
+      case 'out': return r.best.out;
+      case 'eff': return r.best.eff;
+      case 'ep': return r.best.eff;
+      case 'np': return r.np;
+      case 'cat': return r.cat === null ? Infinity : r.cat;
+    }
+    return 0;
+  }
+  function sortRows(){
+    // Колонки «Итог с кэшем» и «Лучший эндпоинт» — это одно и то же по смыслу
+    // (эндпоинт и есть тот, что даёт этот «Итог»), поэтому сортируются одинаково — по eff.
+    // Для остальных колонок при равенстве — по eff ↑, затем по имени модели.
+    const cmp = (x, y) => {
+      if (typeof x === 'string' || typeof y === 'string') return String(x).localeCompare(String(y));
+      if (x === y) return 0;
+      return x < y ? -1 : 1;
+    };
+    rows.sort((a,b)=>{
+      const x = val(a,sortKey), y = val(b,sortKey);
+      const d = cmp(x, y);
+      if (d !== 0) return sortDir * d;
+      if (sortKey !== 'eff') {
+        const e = (val(a,'eff')||0) - (val(b,'eff')||0);
+        if (e !== 0) return e;
+      }
+      return a.m.name.localeCompare(b.m.name);
+    });
+  }
+
+  const tb = document.getElementById('tb');
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+  function extraPricingTip(extra){
+    if (!extra) return '';
+    const lines = [];
+    for (const [key, label, unit] of EXTRA_FIELDS) {
+      const v = extra[key];
+      if (v === null || v === undefined) continue;
+      lines.push(label + ' — $' + fmtMoney(v) + ' ' + unit);
+    }
+    return lines.join('\n');
+  }
+
+  function endpointBadges(up5, up30, up1d, quant, extra){
+    let h = '';
+    const ups = [];
+    if (up1d !== null && up1d !== undefined) ups.push(['сутки', up1d]);
+    if (up30 !== null && up30 !== undefined) ups.push(['30 мин', up30]);
+    if (up5 !== null && up5 !== undefined) ups.push(['5 мин', up5]);
+    if (ups.length && ups.every(x => x[1] >= 99)) {
+      const tip = 'Доступность эндпоинта: ' + ups.map(x => x[0] + ' — ' + fmtPct(x[1])).join(', ') + '. Значок ставится, если все доступные окна uptime ≥ 99%.';
+      h += ' <span class="badge up" data-tip="' + esc(tip) + '">✓ 99%+</span>';
+    }
+    if (quant) {
+      const bits = QUANT_BITS[quant] ? ' (' + QUANT_BITS[quant] + ')' : '';
+      const tip = 'Квантизация весов: ' + quant + bits + '. Чем сильнее сжатие, тем обычно дешевле и быстрее, но качество может быть ниже.';
+      h += ' <span class="badge q" data-tip="' + esc(tip) + '">' + esc(quant) + '</span>';
+    }
+    const extraTip = extraPricingTip(extra);
+    if (extraTip) {
+      const tip = 'Дополнительные цены (не за текстовые токены):\n' + extraTip;
+      h += ' <span class="badge x" data-tip="' + esc(tip).replace(/\n/g, '&#10;') + '">+$</span>';
+    }
+    return h;
+  }
+
+  function effClass(v){
+    if (v <= 0.05) return 'eff';
+    if (v <= 0.5) return 'eff mid';
+    return 'eff hi';
+  }
+
+  function render(){
+    const out = [];
+    rows.forEach((r, i) => {
+      const open = r.open ? ' open' : '';
+      const badges = endpointBadges(r.best.up5, r.best.up30, r.best.up1d, r.best.quant, r.best.extra);
+      out.push(
+        '<tr class="m'+open+'" data-i="'+i+'">' +
+        '<td class="name"><div class="nm">'+esc(r.m.name)+'</div><div class="id">'+esc(r.m.id)+'</div></td>' +
+        '<td class="num">'+fmtCtx(r.ctx)+'</td>' +
+        '<td class="num">'+fmtMoney(r.best.p)+'</td>' +
+        '<td class="num">'+(r.best.crRaw == null ? '—' : fmtMoney(r.best.cr))+'</td>' +
+        '<td class="num">'+fmtMoney(r.best.out)+'</td>' +
+        '<td class="num cat hide-sm">'+(r.cat===null?'—':fmtMoney(r.cat))+'</td>' +
+        '<td class="num '+effClass(r.best.eff)+'">'+fmtMoney(r.best.eff)+'</td>' +
+        '<td class="ep"><div class="epname">'+esc(r.best.tag||'')+'</div>'+(badges ? '<div class="epbadges">'+badges+'</div>' : '')+'</td>' +
+        '<td class="num">'+r.np+'</td>' +
+        '</tr>'
+      );
+      if (r.open) {
+        const epsSorted = [...r.m.eps].map(e=>{
+          const pr = resolvePricing(e, splitIn);
+          return {e, pr, eff: mixCost(pr.p, pr.cr, pr.out, pr.cw)};
+        }).sort((a,b)=> a.eff - b.eff);
+        let dh = '<tr class="det"><td colspan="9"><table><thead><tr>' +
+          '<th data-tip="Провайдер + вариант / регион / тарифный тир. Значок ✓ 99%+ — uptime ≥ 99%, метка — квантизация, +$ — дополнительные цены (показать в подсказке). Цены в этой строке — данного эндпоинта с учётом overrides.">эндпоинт</th>' +
+          '<th class="num" data-tip="Цена входа: $ за 1M токенов.">вход</th>' +
+          '<th class="num" data-tip="Цена чтения из кэша: $ за 1M токенов. Если у эндпоинта кэша нет — прочерк (в расчёте используется цена входа).">кэш</th>' +
+          '<th class="num" data-tip="Цена записи в кэш (input_cache_write): $ за 1M токенов. Если её нет — свежие токены считаются по цене входа.">запись</th>' +
+          '<th class="num" data-tip="Цена выхода: $ за 1M токенов.">выход</th>' +
+          '<th class="num" data-tip="Контекстное окно этого эндпоинта.">контекст</th>' +
+          '<th class="num" data-tip="Итог за 1M токенов для этого эндпоинта: эффективный вход · Nвх + выход · Nвых (Nвх/Nвых — с ползунка).">итог за 1M</th>' +
+          '<th data-tip="Cachetime — кто выбирает время жизни кэша (TTL) и доступно ли кэширование чтения.&#10;«нет» — кэширования чтения нет.&#10;«да» — время жизни кэша выбирает запрос/клиент; конкретные варианты TTL зависят от провайдера.&#10;«да (implicit)» — время жизни кэша выбирает провайдер сам, автоматически.">Cachetime</th>' +
+          '</tr></thead><tbody>';
+        epsSorted.forEach(x=>{
+          const e=x.e;
+          dh += '<tr><td class="ep">'+esc(e[0])+endpointBadges(e[11], e[12], e[13], e[14], e[15])+'</td><td class="num">'+fmtMoney(x.pr.p)+'</td><td class="num">'+(x.pr.crRaw == null ? '—' : fmtMoney(x.pr.cr))+
+                '</td><td class="num">'+fmtMoney(x.pr.cw)+'</td><td class="num">'+fmtMoney(x.pr.out)+'</td><td class="num">'+fmtCtx(e[5])+'</td>' +
+                '<td class="num '+(x.eff===r.best.eff?'effbest':'')+'">'+fmtMoney(x.eff)+'</td>' +
+                '<td>'+(x.pr.crRaw == null ? 'нет' : 'да'+(e[6]?' (implicit)':''))+'</td></tr>';
+        });
+        dh += '</tbody></table></td></tr>';
+        out.push(dh);
+      }
+    });
+    tb.innerHTML = out.join('');
+    document.getElementById('count').textContent = rows.length + ' моделей';
+  }
+
+  // подсказки к заголовкам (в т.ч. в раскрывающихся подтаблицах): плашка следует за курсором
+  const tip = document.getElementById('tip');
+  function placeTip(ev) {
+    const pad = 14, w = tip.offsetWidth, h = tip.offsetHeight;
+    let x = ev.clientX + pad, y = ev.clientY + pad;
+    if (x + w > window.innerWidth - 8) x = ev.clientX - w - pad;
+    if (y + h > window.innerHeight - 8) y = ev.clientY - h - pad;
+    tip.style.left = x + 'px'; tip.style.top = y + 'px';
+  }
+  document.addEventListener('mouseover', ev => {
+    const el = ev.target.closest ? ev.target.closest('[data-tip]') : null;
+    if (el) { tip.textContent = el.dataset.tip; tip.style.display = 'block'; placeTip(ev); }
+  });
+  document.addEventListener('mousemove', ev => { if (tip.style.display === 'block') placeTip(ev); });
+  document.addEventListener('mouseout', ev => {
+    const el = ev.target.closest ? ev.target.closest('[data-tip]') : null;
+    if (!el) return;
+    if (ev.relatedTarget && el.contains(ev.relatedTarget)) return;
+    tip.style.display = 'none';
+  });
+
+  // events
+  tb.addEventListener('click', ev => {
+    const tr = ev.target.closest('tr.m');
+    if (!tr) return;
+    const i = +tr.dataset.i;
+    const id = rows[i].m.id;
+    if (openIds.has(id)) openIds.delete(id); else openIds.add(id);
+    rows[i].open = openIds.has(id);
+    render();
+  });
+  document.getElementById('q').addEventListener('input', ev => {
+    q = ev.target.value.trim().toLowerCase();
+    build();
+  });
+  function markSorted(k){
+    document.querySelectorAll('thead th').forEach(x=>x.classList.remove('sorted'));
+    document.querySelectorAll('thead th .arr').forEach(x=>x.remove());
+    const th = document.querySelector('thead th[data-k="'+k+'"]');
+    if (th) { th.classList.add('sorted'); th.insertAdjacentHTML('beforeend', ' <span class="arr">'+(sortDir>0?'▲':'▼')+'</span>'); }
+  }
+  // ползунки меняют «Итог за 1M токенов» — если сортировка была по другому столбцу,
+  // возвращаем её на «Итог», иначе порядок строк не менялся бы
+  function ensureCostSort(){
+    // «выгода» — всегда по возрастанию «Итога за 1M токенов», независимо от того,
+    // что было выбрано кликом по заголовку ранее (и от направления сортировки)
+    if (sortKey !== 'eff' || sortDir !== 1) { sortKey = 'eff'; sortDir = 1; markSorted('eff'); }
+  }
+  document.getElementById('cache').addEventListener('input', ev => {
+    cache = (+ev.target.value)/100;
+    document.getElementById('cacheval').textContent = ev.target.value + '%';
+    ensureCostSort();
+    build();
+  });
+  document.getElementById('split').addEventListener('input', ev => {
+    splitIn = +ev.target.value;
+    splitLabel();
+    ensureCostSort();
+    build();
+  });
+  document.querySelectorAll('thead th').forEach(th => {
+    th.addEventListener('click', () => {
+      const k = th.dataset.k;
+      if (sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = 1; }
+      markSorted(k);
+      sortRows();
+      render();
+    });
+  });
+
+  // фильтр по контексту: кнопка «▾» в заголовке колонки «Контекст»
+  const ctxbtn = document.getElementById('ctxbtn');
+  const ctxmenu = document.getElementById('ctxmenu');
+  ctxbtn.addEventListener('click', ev => { ev.stopPropagation(); ctxmenu.classList.toggle('open'); });
+  function plural(n, one, few, many){
+    const n10 = n % 10, n100 = n % 100;
+    if (n10 === 1 && n100 !== 11) return one;
+    if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return few;
+    return many;
+  }
+  function updateCtxButton(){
+    const n = ctxFilter.size;
+    ctxbtn.classList.toggle('on', n > 0);
+    if (n === 0) ctxbtn.textContent = '▾';
+    else if (n === 1) ctxbtn.textContent = fmtCtx([...ctxFilter][0]) + ' ▾';
+    else ctxbtn.textContent = n + ' ' + plural(n, 'контекст', 'контекста', 'контекстов') + ' ▾';
+  }
+  ctxmenu.addEventListener('click', ev => {
+    ev.stopPropagation();
+    const it = ev.target.closest('[data-v]');
+    if (!it) return;
+    const v = +it.dataset.v;
+    if (v < 0) ctxFilter.clear();
+    else if (ctxFilter.has(v)) ctxFilter.delete(v);
+    else ctxFilter.add(v);
+    updateCtxButton();
+    build();
+  });
+  document.addEventListener('click', () => ctxmenu.classList.remove('open'));
+
+  function syncControlsHeight(){
+    const c = document.querySelector('.controls');
+    if (c) document.documentElement.style.setProperty('--controls-h', c.offsetHeight + 'px');
+  }
+  window.addEventListener('resize', syncControlsHeight);
+
+  splitLabel();
+  build();
+  syncControlsHeight();
+})();
+</script>
+</body>
+</html>
