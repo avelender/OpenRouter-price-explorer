@@ -91,6 +91,9 @@
   tr.m.open { background: #161b22; }
   td.name { max-width: 330px; }
   td.name .nm { color: #f0f6fc; font-weight: 600; }
+  td.name .ext { margin-left: 6px; color: #6e7b8a; text-decoration: none; display: inline-flex; vertical-align: middle; }
+  td.name .ext:hover { color: #58a6ff; }
+  td.name .ext svg { display: block; }
   td.name .id { color: #6e7b8a; font-family: ui-monospace, "DejaVu Sans Mono", monospace; font-size: 11.5px; }
   td.num { color: #c9d1d9; }
   td.eff { font-weight: 700; color: #56d364; }
@@ -439,7 +442,7 @@
       const badges = endpointBadges(r.best.up5, r.best.up30, r.best.up1d, r.best.quant, r.best.extra);
       out.push(
         '<tr class="m'+open+'" data-i="'+i+'">' +
-        '<td class="name"><div class="nm">'+esc(r.m.name)+'</div><div class="id">'+esc(r.m.id)+'</div></td>' +
+        '<td class="name"><div class="nm">'+esc(r.m.name)+'<a class="ext" href="'+esc('https://openrouter.ai/'+r.m.id)+'" target="_blank" rel="noopener" title="Открыть на OpenRouter" aria-label="Открыть на OpenRouter"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h7v7"/><path d="M13 3 5 11"/></svg></a></div><div class="id">'+esc(r.m.id)+'</div></td>' +
         '<td class="num">'+fmtCtx(r.ctx)+'</td>' +
         '<td class="num">'+fmtMoney(r.best.p)+'</td>' +
         '<td class="num">'+(r.best.crRaw == null ? '—' : fmtMoney(r.best.cr))+'</td>' +
@@ -503,6 +506,7 @@
 
   // events
   tb.addEventListener('click', ev => {
+    if (ev.target.closest('a')) return;
     const tr = ev.target.closest('tr.m');
     if (!tr) return;
     const i = +tr.dataset.i;
