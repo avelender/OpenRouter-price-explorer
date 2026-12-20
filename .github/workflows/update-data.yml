@@ -1,0 +1,46 @@
+name: Update data
+
+on:
+  schedule:
+    - cron: '0 3 * * *'   # каждый день в 03:00 UTC
+  workflow_dispatch:       # можно запустить вручную
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Fetch and build
+        env:
+          PROXY: ${{ secrets.HTTPS_PROXY }}
+        run: |
+          if [ -n "$PROXY" ]; then
+            export HTTPS_PROXY="$PROXY"
+            export HTTP_PROXY="$PROXY"
+          fi
+          python3 fetch.py
+          python3 build_data.py
+
+      - name: Commit changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data.js
+          if git diff --cached --quiet; then
+            echo "Нет изменений — коммит не нужен"
+          else
+            git commit -m "Update data $(date -u +'%Y-%m-%d %H:%M UTC')"
+            git push
+          fi
